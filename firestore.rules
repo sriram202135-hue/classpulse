@@ -1,0 +1,478 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Primitives
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrapAdmin() {
+      return isVerifiedUser() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 's.sriram202135@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidClassProfile(data) {
+      return data.keys().hasAll(['classId', 'className', 'semester', 'sectionCode', 'timetableImageUrl', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['classId', 'className', 'semester', 'sectionCode', 'timetableImageUrl', 'allowedEmailDomain', 'updatedBy', 'updatedAt']) &&
+        data.classId is string && data.classId.size() >= 2 && data.classId.size() <= 40 && data.classId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.className is string && data.className.size() >= 2 && data.className.size() <= 80 &&
+        data.semester is string && data.semester.size() >= 2 && data.semester.size() <= 60 &&
+        data.sectionCode is string && data.sectionCode.size() >= 1 && data.sectionCode.size() <= 30 &&
+        data.timetableImageUrl is string && data.timetableImageUrl.size() <= 300000 &&
+        (!('allowedEmailDomain' in data) || (data.allowedEmailDomain is string && data.allowedEmailDomain.size() <= 80)) &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminDirectoryEntry(data) {
+      return data.keys().hasAll(['classId', 'email', 'name', 'role', 'addedBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['classId', 'email', 'name', 'role', 'addedBy', 'createdAt', 'updatedAt']) &&
+        data.classId is string && data.classId.size() >= 2 && data.classId.size() <= 40 && data.classId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.role in ['class_rep', 'mentor'] &&
+        data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMember(data) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'role', 'inviteId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'name', 'role', 'inviteId', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 120 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.role in ['class_rep', 'mentor'] &&
+        isValidId(data.inviteId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClaimedInvite(data) {
+      return request.auth.token.email is string &&
+        exists(/databases/$(database)/documents/adminDirectory/$(data.inviteId)) &&
+        get(/databases/$(database)/documents/adminDirectory/$(data.inviteId)).data.email.lower() == request.auth.token.email.lower() &&
+        get(/databases/$(database)/documents/adminDirectory/$(data.inviteId)).data.role == data.role &&
+        data.email.lower() == request.auth.token.email.lower();
+    }
+
+    function isValidStudentRosterEntry(data) {
+      return data.keys().hasAll(['classId', 'uid', 'name', 'rollNumber', 'joined', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['classId', 'uid', 'name', 'rollNumber', 'joined', 'createdAt', 'updatedAt']) &&
+        data.classId is string && data.classId.size() >= 2 && data.classId.size() <= 40 && data.classId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.uid is string && data.uid.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.rollNumber is string && data.rollNumber.size() >= 1 && data.rollNumber.size() <= 30 &&
+        data.joined is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClassPost(data) {
+      return data.keys().hasAll([
+          'classId', 'category', 'title', 'description', 'priority',
+          'dueOrEventAt', 'venue', 'subject', 'imageUrl', 'formUrl',
+          'requiresSubmission', 'requireVerification', 'pinned', 'authorUid', 'authorName', 'authorRole',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'classId', 'category', 'title', 'description', 'priority',
+          'dueOrEventAt', 'venue', 'subject', 'imageUrl', 'formUrl',
+          'requiresSubmission', 'requireVerification',
+          'uploadedByMentorOrRep', 'uploadedByLabel', 'syncSourceType', 'syncSourceUrl', 'collegeAccessOnly',
+          'pinned', 'authorUid', 'authorName', 'authorRole',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.classId is string && data.classId.size() >= 2 && data.classId.size() <= 40 && data.classId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.category in ['task', 'event', 'notice', 'form'] &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.description is string && data.description.size() <= 2000 &&
+        data.priority in ['urgent', 'important', 'normal'] &&
+        data.dueOrEventAt is string && data.dueOrEventAt.size() <= 40 &&
+        data.venue is string && data.venue.size() <= 120 &&
+        data.subject is string && data.subject.size() <= 80 &&
+        data.imageUrl is string && data.imageUrl.size() <= 300000 &&
+        data.formUrl is string && data.formUrl.size() <= 500 &&
+        data.requiresSubmission is bool &&
+        data.requireVerification is bool &&
+        (!('uploadedByMentorOrRep' in data) || data.uploadedByMentorOrRep is bool) &&
+        (!('uploadedByLabel' in data) || (data.uploadedByLabel is string && data.uploadedByLabel.size() <= 80)) &&
+        (!('syncSourceType' in data) || data.syncSourceType in ['none', 'drive_folder', 'google_sheet']) &&
+        (!('syncSourceUrl' in data) || (data.syncSourceUrl is string && data.syncSourceUrl.size() <= 500)) &&
+        (!('collegeAccessOnly' in data) || data.collegeAccessOnly is bool) &&
+        data.pinned is bool &&
+        data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.authorRole in ['Class Rep', 'Class Mentor'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPostReceipt(data, postId, studentUid) {
+      return data.keys().hasAll([
+          'postId', 'classId', 'studentUid', 'studentName', 'rollNumber',
+          'status', 'submissionNote', 'verificationFileName', 'verificationFileUrl',
+          'seenAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'postId', 'classId', 'studentUid', 'studentName', 'rollNumber',
+          'status', 'submissionNote', 'verificationFileName', 'verificationFileUrl',
+          'verificationStatus', 'verificationReviewNote',
+          'submittedByFriend', 'friendSubmissionNote', 'syncedFromDrive',
+          'seenAt', 'submittedAt', 'updatedAt'
+        ]) &&
+        data.postId == postId &&
+        data.classId is string && data.classId.size() >= 2 && data.classId.size() <= 40 && data.classId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.studentUid == studentUid &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80 &&
+        data.rollNumber is string && data.rollNumber.size() >= 1 && data.rollNumber.size() <= 30 &&
+        data.status in ['seen', 'submitted'] &&
+        data.submissionNote is string && data.submissionNote.size() <= 300 &&
+        data.verificationFileName is string && data.verificationFileName.size() <= 140 &&
+        data.verificationFileUrl is string && data.verificationFileUrl.size() <= 260000 &&
+        (!('verificationStatus' in data) || data.verificationStatus in ['none', 'pending', 'approved', 'rejected']) &&
+        (!('verificationReviewNote' in data) || (data.verificationReviewNote is string && data.verificationReviewNote.size() <= 240)) &&
+        (!('submittedByFriend' in data) || data.submittedByFriend is bool) &&
+        (!('friendSubmissionNote' in data) || (data.friendSubmissionNote is string && data.friendSubmissionNote.size() <= 300)) &&
+        (!('syncedFromDrive' in data) || data.syncedFromDrive is bool) &&
+        data.seenAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (
+          (data.status == 'seen' && !('submittedAt' in data)) ||
+          (data.status == 'submitted' && 'submittedAt' in data && data.submittedAt is timestamp)
+        );
+    }
+
+    function hasStudentSafeVerificationFields(data) {
+      return (!('verificationStatus' in data) || data.verificationStatus in ['none', 'pending']) &&
+        (!('verificationReviewNote' in data) || data.verificationReviewNote == '') &&
+        (!('syncedFromDrive' in data) || data.syncedFromDrive == false);
+    }
+
+    function hasValidVerificationIfRequired(postId, data) {
+      return data.status != 'submitted' ||
+        (
+          get(/databases/$(database)/documents/posts/$(postId)).data.requireVerification != true &&
+          get(/databases/$(database)/documents/posts/$(postId)).data.category != 'form' &&
+          (!('uploadedByMentorOrRep' in get(/databases/$(database)/documents/posts/$(postId)).data) ||
+            get(/databases/$(database)/documents/posts/$(postId)).data.uploadedByMentorOrRep != true)
+        ) ||
+        (data.verificationFileName.size() >= 1 && data.verificationFileUrl.size() >= 10) ||
+        ('submittedByFriend' in data && data.submittedByFriend == true &&
+          'friendSubmissionNote' in data && data.friendSubmissionNote.size() >= 5);
+    }
+
+    function isValidTimetableSlot(data) {
+      return data.keys().hasAll([
+          'classId', 'dayOfWeek', 'startTime', 'endTime',
+          'subject', 'room', 'instructor', 'status', 'note',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'classId', 'dayOfWeek', 'startTime', 'endTime',
+          'subject', 'room', 'instructor', 'status', 'note',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.classId is string && data.classId.size() >= 2 && data.classId.size() <= 40 && data.classId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.dayOfWeek in ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] &&
+        data.startTime is string && data.startTime.size() == 5 && data.startTime.matches('^([01]\\d|2[0-3]):[0-5]\\d$') &&
+        data.endTime is string && data.endTime.size() == 5 && data.endTime.matches('^([01]\\d|2[0-3]):[0-5]\\d$') &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80 &&
+        data.room is string && data.room.size() >= 1 && data.room.size() <= 40 &&
+        data.instructor is string && data.instructor.size() >= 1 && data.instructor.size() <= 80 &&
+        data.status in ['scheduled', 'rescheduled', 'cancelled'] &&
+        data.note is string && data.note.size() <= 200 &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFacultyMember(data) {
+      return data.keys().hasAll([
+          'classId', 'name', 'subject', 'designation', 'cabin', 'officeHours',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'classId', 'name', 'subject', 'designation', 'cabin', 'officeHours',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.classId is string && data.classId.size() >= 2 && data.classId.size() <= 40 && data.classId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80 &&
+        data.designation is string && data.designation.size() >= 1 && data.designation.size() <= 80 &&
+        data.cabin is string && data.cabin.size() <= 60 &&
+        data.officeHours is string && data.officeHours.size() <= 80 &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+    match /settings/{profileId} {
+      allow get: if isVerifiedUser() && isValidId(profileId);
+      allow list: if isVerifiedUser() && existing().classId == 'cs-2026-b';
+      allow create, update: if isAdmin() &&
+        isValidId(profileId) &&
+        isValidClassProfile(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /adminDirectory/{inviteId} {
+      allow get: if isVerifiedUser() && isValidId(inviteId) && (
+        isAdmin() || (request.auth.token.email is string && existing().email.lower() == request.auth.token.email.lower())
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && request.auth.token.email is string && existing().email.lower() == request.auth.token.email.lower()
+      );
+      allow create: if isAdmin() &&
+        isValidId(inviteId) &&
+        isValidAdminDirectoryEntry(incoming()) &&
+        incoming().addedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(inviteId) &&
+        isValidAdminDirectoryEntry(incoming()) &&
+        incoming().addedBy == existing().addedBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(inviteId);
+    }
+
+    match /admins/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && (
+        request.auth.uid == uid || isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(uid) &&
+        request.auth.uid == uid &&
+        isValidAdminMember(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isBootstrapAdmin() || isValidClaimedInvite(incoming()));
+      allow update: if isAdmin() &&
+        isValidId(uid) &&
+        isValidAdminMember(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(uid) && uid != request.auth.uid;
+    }
+
+    match /roster/{studentId} {
+      allow get: if isVerifiedUser() && isValidId(studentId) && (
+        isAdmin() || studentId == request.auth.uid || existing().uid == request.auth.uid
+      );
+      allow list: if isAdmin() || (
+        isVerifiedUser() && existing().uid == request.auth.uid
+      );
+      allow create: if isVerifiedUser() &&
+        isValidId(studentId) &&
+        isValidStudentRosterEntry(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (studentId == request.auth.uid && incoming().uid == request.auth.uid && incoming().joined == true)
+        );
+      allow update: if isVerifiedUser() &&
+        isValidId(studentId) &&
+        isValidStudentRosterEntry(incoming()) &&
+        incoming().classId == existing().classId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            (studentId == request.auth.uid || existing().uid == request.auth.uid) &&
+            incoming().uid == request.auth.uid &&
+            incoming().joined == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'rollNumber', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(studentId);
+    }
+
+    match /posts/{postId} {
+      allow get: if isVerifiedUser() && isValidId(postId);
+      allow list: if isVerifiedUser() && existing().classId == 'cs-2026-b';
+      allow create: if isAdmin() &&
+        isValidId(postId) &&
+        isValidClassPost(incoming()) &&
+        incoming().authorUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(postId) &&
+        isValidClassPost(incoming()) &&
+        incoming().classId == existing().classId &&
+        incoming().authorUid == existing().authorUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(postId);
+
+      match /receipts/{studentUid} {
+        allow get: if isVerifiedUser() && isValidId(postId) && isValidId(studentUid) && (
+          isAdmin() || request.auth.uid == studentUid
+        );
+        allow list: if isAdmin() || (
+          isVerifiedUser() && existing().studentUid == request.auth.uid
+        );
+        allow create: if isVerifiedUser() &&
+          isValidId(postId) &&
+          isValidId(studentUid) &&
+          isValidPostReceipt(incoming(), postId, studentUid) &&
+          exists(/databases/$(database)/documents/posts/$(postId)) &&
+          incoming().seenAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().status == 'seen' ||
+            (incoming().status == 'submitted' && incoming().submittedAt == request.time)
+          ) &&
+          (
+            isAdmin() ||
+            (
+              studentUid == request.auth.uid &&
+              hasStudentSafeVerificationFields(incoming()) &&
+              hasValidVerificationIfRequired(postId, incoming())
+            )
+          );
+        allow update: if isVerifiedUser() &&
+          isValidId(postId) &&
+          isValidId(studentUid) &&
+          isValidPostReceipt(incoming(), postId, studentUid) &&
+          incoming().classId == existing().classId &&
+          incoming().postId == existing().postId &&
+          incoming().studentUid == existing().studentUid &&
+          incoming().seenAt == existing().seenAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              studentUid == request.auth.uid &&
+              hasStudentSafeVerificationFields(incoming()) &&
+              hasValidVerificationIfRequired(postId, incoming()) &&
+              (
+                (
+                  existing().status == 'seen' &&
+                  incoming().status == 'submitted' &&
+                  incoming().submittedAt == request.time &&
+                  incoming().diff(existing()).affectedKeys().hasOnly([
+                    'status', 'submissionNote', 'verificationFileName', 'verificationFileUrl',
+                    'verificationStatus', 'verificationReviewNote',
+                    'submittedByFriend', 'friendSubmissionNote', 'syncedFromDrive',
+                    'submittedAt', 'studentName', 'rollNumber', 'updatedAt'
+                  ])
+                ) ||
+                (
+                  existing().status == 'submitted' &&
+                  incoming().status == 'submitted' &&
+                  incoming().submittedAt == existing().submittedAt &&
+                  incoming().diff(existing()).affectedKeys().hasOnly([
+                    'submissionNote', 'verificationFileName', 'verificationFileUrl',
+                    'verificationStatus', 'verificationReviewNote',
+                    'submittedByFriend', 'friendSubmissionNote', 'syncedFromDrive',
+                    'studentName', 'rollNumber', 'updatedAt'
+                  ])
+                ) ||
+                (
+                  existing().status == 'seen' &&
+                  incoming().status == 'seen' &&
+                  incoming().diff(existing()).affectedKeys().hasOnly([
+                    'studentName', 'rollNumber', 'updatedAt'
+                  ])
+                )
+              )
+            )
+          );
+        allow delete: if isAdmin() && isValidId(postId) && isValidId(studentUid);
+      }
+    }
+
+    match /{path=**}/receipts/{studentUid} {
+      allow list: if isAdmin() || (
+        isVerifiedUser() && existing().studentUid == request.auth.uid
+      );
+    }
+
+    match /timetable/{slotId} {
+      allow get: if isVerifiedUser() && isValidId(slotId);
+      allow list: if isVerifiedUser() && existing().classId == 'cs-2026-b';
+      allow create: if isAdmin() &&
+        isValidId(slotId) &&
+        isValidTimetableSlot(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(slotId) &&
+        isValidTimetableSlot(incoming()) &&
+        incoming().classId == existing().classId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(slotId);
+    }
+
+    match /faculty/{facultyId} {
+      allow get: if isVerifiedUser() && isValidId(facultyId);
+      allow list: if isVerifiedUser() && existing().classId == 'cs-2026-b';
+      allow create: if isAdmin() &&
+        isValidId(facultyId) &&
+        isValidFacultyMember(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(facultyId) &&
+        isValidFacultyMember(incoming()) &&
+        incoming().classId == existing().classId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(facultyId);
+    }
+  }
+}

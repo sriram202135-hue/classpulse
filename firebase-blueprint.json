@@ -1,0 +1,246 @@
+{
+  "entities": {
+    "ClassProfile": {
+      "title": "ClassProfile",
+      "description": "Shared class workspace profile, expected class size, optional allowed college domain, and optional timetable reference image.",
+      "type": "object",
+      "properties": {
+        "classId": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "semester": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "sectionCode": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "timetableImageUrl": { "type": "string", "minLength": 0, "maxLength": 300000 },
+        "allowedEmailDomain": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["classId", "className", "semester", "sectionCode", "timetableImageUrl", "updatedBy", "updatedAt"]
+    },
+    "AdminDirectoryEntry": {
+      "title": "AdminDirectoryEntry",
+      "description": "Invited or active Class Representative (up to 4) or Class Mentor allowed to administer the class hub.",
+      "type": "object",
+      "properties": {
+        "classId": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 120 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["class_rep", "mentor"] },
+        "addedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["classId", "email", "name", "role", "addedBy", "createdAt", "updatedAt"]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Verified authenticated Admin record granting Class Rep or Class Mentor permissions.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 120 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["class_rep", "mentor"] },
+        "inviteId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "role", "inviteId", "createdAt", "updatedAt"]
+    },
+    "StudentRosterEntry": {
+      "title": "StudentRosterEntry",
+      "description": "Student enrolled in the class roster for receipt denominators and tracking.",
+      "type": "object",
+      "properties": {
+        "classId": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "rollNumber": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "joined": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["classId", "uid", "name", "rollNumber", "joined", "createdAt", "updatedAt"]
+    },
+    "ClassPost": {
+      "title": "ClassPost",
+      "description": "Task reminder, event detail, Google Form tracker, or important notice published by a Class Rep or Class Mentor.",
+      "type": "object",
+      "properties": {
+        "classId": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["task", "event", "notice", "form"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "minLength": 0, "maxLength": 2000 },
+        "priority": { "type": "string", "enum": ["urgent", "important", "normal"] },
+        "dueOrEventAt": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "venue": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "subject": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "imageUrl": { "type": "string", "minLength": 0, "maxLength": 300000 },
+        "formUrl": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "requiresSubmission": { "type": "boolean" },
+        "requireVerification": { "type": "boolean" },
+        "uploadedByMentorOrRep": { "type": "boolean" },
+        "uploadedByLabel": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "syncSourceType": { "type": "string", "enum": ["none", "drive_folder", "google_sheet"] },
+        "syncSourceUrl": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "collegeAccessOnly": { "type": "boolean" },
+        "pinned": { "type": "boolean" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorRole": { "type": "string", "enum": ["Class Rep", "Class Mentor"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "classId",
+        "category",
+        "title",
+        "description",
+        "priority",
+        "dueOrEventAt",
+        "venue",
+        "subject",
+        "imageUrl",
+        "formUrl",
+        "requiresSubmission",
+        "requireVerification",
+        "pinned",
+        "authorUid",
+        "authorName",
+        "authorRole",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PostReceipt": {
+      "title": "PostReceipt",
+      "description": "Per-student seen, submission, form completion, or event registration receipt for a specific class post.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "studentName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "rollNumber": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "status": { "type": "string", "enum": ["seen", "submitted"] },
+        "submissionNote": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "verificationFileName": { "type": "string", "minLength": 0, "maxLength": 140 },
+        "verificationFileUrl": { "type": "string", "minLength": 0, "maxLength": 260000 },
+        "verificationStatus": { "type": "string", "enum": ["none", "pending", "approved", "rejected"] },
+        "verificationReviewNote": { "type": "string", "minLength": 0, "maxLength": 240 },
+        "submittedByFriend": { "type": "boolean" },
+        "friendSubmissionNote": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "syncedFromDrive": { "type": "boolean" },
+        "seenAt": { "type": "string", "format": "date-time" },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "postId",
+        "classId",
+        "studentUid",
+        "studentName",
+        "rollNumber",
+        "status",
+        "submissionNote",
+        "verificationFileName",
+        "verificationFileUrl",
+        "seenAt",
+        "updatedAt"
+      ]
+    },
+    "TimetableSlot": {
+      "title": "TimetableSlot",
+      "description": "Weekly class timetable entry managed by Class Reps and Class Mentors.",
+      "type": "object",
+      "properties": {
+        "classId": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dayOfWeek": { "type": "string", "enum": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] },
+        "startTime": { "type": "string", "minLength": 5, "maxLength": 5, "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "endTime": { "type": "string", "minLength": 5, "maxLength": 5, "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "room": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "instructor": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["scheduled", "rescheduled", "cancelled"] },
+        "note": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "classId",
+        "dayOfWeek",
+        "startTime",
+        "endTime",
+        "subject",
+        "room",
+        "instructor",
+        "status",
+        "note",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FacultyMember": {
+      "title": "FacultyMember",
+      "description": "Editable faculty directory entry linked with class subjects and office hours.",
+      "type": "object",
+      "properties": {
+        "classId": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "designation": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "cabin": { "type": "string", "minLength": 0, "maxLength": 60 },
+        "officeHours": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "classId",
+        "name",
+        "subject",
+        "designation",
+        "cabin",
+        "officeHours",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/settings/{profileId}": {
+      "schema": { "$ref": "#/entities/ClassProfile" },
+      "description": "Stores class metadata such as class name, semester, section code, allowed email domain, and timetable reference image."
+    },
+    "/adminDirectory/{inviteId}": {
+      "schema": { "$ref": "#/entities/AdminDirectoryEntry" },
+      "description": "Email allowlist for up to 4 Class Representatives and Class Mentors."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Active authenticated Admin records linked to verified Google UIDs."
+    },
+    "/roster/{studentId}": {
+      "schema": { "$ref": "#/entities/StudentRosterEntry" },
+      "description": "Student roster entries for calculating Seen, Submitted, and Not Seen counts."
+    },
+    "/posts/{postId}": {
+      "schema": { "$ref": "#/entities/ClassPost" },
+      "description": "Tasks, events, Google Forms, and important notices posted by Class Reps and Class Mentors."
+    },
+    "/posts/{postId}/receipts/{studentUid}": {
+      "schema": { "$ref": "#/entities/PostReceipt" },
+      "description": "Per-student read, form completion, verification review, and Drive/Sheet synced receipts for each post."
+    },
+    "/timetable/{slotId}": {
+      "schema": { "$ref": "#/entities/TimetableSlot" },
+      "description": "Weekly timetable slots with schedule status."
+    },
+    "/faculty/{facultyId}": {
+      "schema": { "$ref": "#/entities/FacultyMember" },
+      "description": "Editable faculty directory for class subjects."
+    }
+  }
+}
